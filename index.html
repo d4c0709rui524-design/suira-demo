@@ -13880,9 +13880,19 @@ function renderAdd(){const q=document.getElementById("addQ").value.trim().toLowe
 function addFriend(id){if(P[id])return;const c=CAND.find(x=>x.id===id);P[id]={name:c.name,lang:c.lang,ini:c.ini,bg:c.bg,cc:c.cc};order.unshift(id);unread[id]=0;renderTalks();if(document.getElementById('s-add').classList.contains('active'))renderAdd();toast(Is("check","s")+c.name);}
 /* 招待の共有 */
 /* 招待リンク：開くと VAVEL が開いて、そのまま友だち追加の画面になる（?add=ID） */
-const inviteUrl=()=>`https://d4c0709rui524-design.github.io/suira-demo/?add=${encodeURIComponent(ME.id)}`;
+/* 招待リンク：アプリが入っていれば VAVEL アプリが開いて友だち追加へ（ユニバーサルリンク）、入っていなければ招待ページ（ダウンロード・ブラウザ版）。
+   openExternalBrowser=1 は LINE の中のブラウザではなく Safari で開かせるため（LINE の中だとアプリに切り替わらない） */
+const inviteUrl=()=>`https://vavel-web.web.app/i/?add=${encodeURIComponent(ME.id)}&openExternalBrowser=1`;
 /* 招待リンク（?invite=コード、?add=友だちのID）から来た人は、登録画面の招待コードに入れておく */
 try{const q=new URLSearchParams(location.search);window.obInvite=window.obInvite||q.get("invite")||q.get("add")||"";}catch(_){}
+/* アプリが招待リンク（https://vavel-web.web.app/i/?add=ID ・ vavel://add?id=ID）で開かれたとき：友だち追加の画面に ID を入れて開く。
+   ログイン前なら登録画面の招待コードに入れておき、ログインしたあとで開く */
+function linkAddId(u){try{const x=new URL(u);return String(x.searchParams.get("add")||x.searchParams.get("id")||x.searchParams.get("invite")||"").replace(/[^A-Za-z0-9_.\-]/g,"").slice(0,32);}catch(_){return "";}}
+function openAddFor(id){if(!id)return;try{go("add");const i=document.getElementById("addQ");if(i){i.value=id;renderAdd();}}catch(_){}}
+window.vavelLink=function(u){const id=linkAddId(u);if(!id)return;window.obInvite=window.obInvite||id;try{const f=document.getElementById("obInv");if(f&&!f.value)f.value=id;}catch(_){}
+  if(window.__appIn)setTimeout(()=>openAddFor(id),300);else window.__pendingAdd=id;};
+try{const CA=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;if(CA){CA.addListener("appUrlOpen",e=>window.vavelLink(e&&e.url||""));
+  if(CA.getLaunchUrl)CA.getLaunchUrl().then(r=>{if(r&&r.url)window.vavelLink(r.url);}).catch(()=>{});}}catch(_){}
 /* 招待の文：LINE・メッセージなどは くわしく、X は短く（文字数の上限があるため） */
 function inviteText(kind){const id=ME.id||"",u=inviteUrl(),nm=ME.name||"";
   if(kind==="x")return `VAVELで一緒に話そう🌏${nm?`（${nm}より）`:""}\n自分の言葉で送るだけで、相手の言葉に自動で翻訳。会話がそのまま単語帳になって、おしゃべりしながら語学が身につくよ📚\nID：@${id}\n${u}\n#VAVEL #語学交換`;
@@ -14766,7 +14776,7 @@ window.installLive = function (SB) {
     applyProfile(prof); ME.email = SB.email; try { localStorage.setItem("flua.authed", "1"); } catch (_) {}
     document.getElementById("ob").classList.add("hide"); OB_BACK[1] = "s";
     SB.start(); window.__startSentences?.(); go("talks"); ME.cc = String(prof.cc || "").toLowerCase();
-    try { const q = new URLSearchParams(location.search).get("add"); if (q) { history.replaceState(null, "", location.pathname); setTimeout(() => { go("add"); const i = document.getElementById("addQ"); if (i) { i.value = q; renderAdd(); } }, 600); } } catch (_) {} // 招待リンクから
+    try { window.__appIn = 1; const u = new URLSearchParams(location.search).get("add"), q = u || window.__pendingAdd; window.__pendingAdd = ""; if (u) history.replaceState(null, "", location.pathname); if (q) setTimeout(() => openAddFor(q), 600); } catch (_) {} // 招待リンク（ブラウザの ?add= ・アプリで開いたリンク）から
     SB.worldStats?.().then((w) => { window.WORLD = w; }).catch(() => {}); // 地球儀の演出で使う「世界のユーザー数」
     if (!tutSeen) { tutSeen = true; openTut(); }
   };
